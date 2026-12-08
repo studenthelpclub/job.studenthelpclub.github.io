@@ -404,6 +404,11 @@
 
     // Function to dynamically update SEO tags and JSON-LD schema
     const updateDynamicSEO = (title, dateStr) => {
+        if (postSlug && ['jobs','admit','result'].includes(colName) && /^[A-Za-z0-9._-]+$/.test(postSlug)) {
+            let cl = document.querySelector('link[rel="canonical"]');
+            if (!cl) { cl = document.createElement('link'); cl.rel = 'canonical'; document.head.appendChild(cl); }
+            cl.href = `https://jobs.studenthelpclub.in/p/${colName}/${postSlug}.html`;
+        }
         document.getElementById('dynamic-seo-title').innerText = `${title} | Student Help Club`;
         document.getElementById('dynamic-seo-desc').setAttribute('content', `Get complete details, syllabus, direct download links, and notifications regarding ${title} on Student Help Club.`);
         
