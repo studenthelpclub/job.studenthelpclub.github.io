@@ -664,12 +664,17 @@
 
         function streamCategory(colId, elementId) {
             const q = query(collection(db, colId), orderBy("timestamp", "desc"), limit(12));
-            onSnapshot(q, (snapshot) => {
+            let gotData = false;
+            onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
                 const listEl = document.getElementById(elementId);
                 if(!listEl) return;
                 listEl.innerHTML = '';
                 
                 if(snapshot.empty) { 
+                    if (snapshot.metadata && snapshot.metadata.fromCache) {
+                        listEl.innerHTML = `<li style="padding:20px; text-align:center; font-size:13px; color:#94a3b8;">Connecting...</li>`;
+                        return;
+                    }
                     listEl.innerHTML = `<li style="padding:20px; text-align:center; font-size:13px; color:#94a3b8;">No Updates</li>`; 
                     return; 
                 }
@@ -695,7 +700,46 @@
                     li.innerHTML = `<a href="post.html?col=${colId}&slug=${item.slug}">${item.title} ${tag}</a>`;
                     listEl.appendChild(li);
                 });
+                gotData = true;
+            }, (err) => {
+                console.error('stack error', colId, err);
+                setTimeout(() => { if (!gotData) restFill(colId, elementId); }, 300);
             });
+            setTimeout(() => { if (!gotData) restFill(colId, elementId); }, 6000);
+        }
+
+        const REST_URL = "https://firestore.googleapis.com/v1/projects/web-app-410cf/databases/(default)/documents:runQuery?key=AIzaSyAv_ExAgpnZnfFuc-OjDLppmavG2Z79pnw";
+
+        async function restFill(colId, elementId) {
+            const listEl = document.getElementById(elementId);
+            if (!listEl || listEl.dataset.filled === '1') return;
+            try {
+                const body = {structuredQuery: {from: [{collectionId: colId}], orderBy: [{field: {fieldPath: "timestamp"}, direction: "DESCENDING"}], limit: 12}};
+                const res = await fetch(REST_URL, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+                if (!res.ok) throw new Error('rest ' + res.status);
+                const rows = (await res.json()).filter(r => r.document).map(r => r.document);
+                if (!rows.length) return;
+                const items = rows.map(d => {
+                    const f = d.fields || {};
+                    return {title: (f.title && f.title.stringValue) || 'Untitled', slug: (f.slug && f.slug.stringValue) || d.name.split('/').pop(), closed: isClosed((f.details && f.details.stringValue) || '')};
+                });
+                items.sort((a, b) => (a.closed === b.closed) ? 0 : (a.closed ? 1 : -1));
+                listEl.innerHTML = '';
+                listEl.dataset.filled = '1';
+                items.slice(0, 8).forEach((item, i) => {
+                    const li = document.createElement('li');
+                    if (item.closed) { li.style.opacity = '0.6'; }
+                    const tag = (!item.closed && i < 2) ? `<span class="new-badge">NEW</span>` : closedTag(item.closed);
+                    li.innerHTML = `<a href="post.html?col=${colId}&slug=${item.slug}">${item.title} ${tag}</a>`;
+                    listEl.appendChild(li);
+                });
+                if (!marqueeCandidates[colId] && items[0]) {
+                    marqueeCandidates[colId] = { slug: items[0].slug, title: items[0].title, cat: colId, time: Date.now() };
+                    updateGlobalMarquee();
+                }
+            } catch (e) {
+                console.error('rest fill failed', colId, e);
+            }
         }
 
         const targetCols = [
