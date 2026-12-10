@@ -672,6 +672,7 @@
         const list = document.getElementById('full-list');
         onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
             if (snapshot.empty) {
+                if (liveArrived) return;
                 if (snapshot.metadata.fromCache) {
                     setListNote("Still connecting to the live job database. The recruitments open right now are listed below - pull down to refresh if the full list does not appear.");
                     const tk = document.getElementById('top-ticker');
