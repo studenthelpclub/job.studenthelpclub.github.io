@@ -662,6 +662,10 @@
             return closed ? '<span style="display:inline-block; margin-left:5px; padding:0 6px; border-radius:9px; background:#e2e8f0; color:#475569; font-size:10px; font-weight:700; vertical-align:middle;">CLOSED</span>' : '';
         }
 
+        // A post's "Last Date" is the application deadline. It tells you whether you can still
+        // apply (jobs), not whether the post is still current (admit cards, results, schemes).
+        const CLOSED_CATEGORIES = {jobs: 1};
+
         function streamCategory(colId, elementId) {
             const q = query(collection(db, colId), orderBy("timestamp", "desc"), limit(12));
             let gotData = false;
@@ -690,7 +694,7 @@
                         updateGlobalMarquee();
                     }
                     searchData.push({ slug: finalSlug, title: data.title, cat: colId });
-                    rendered.push({ title: data.title, slug: finalSlug, closed: isClosed(data.details) });
+                    rendered.push({ title: data.title, slug: finalSlug, closed: CLOSED_CATEGORIES[colId] ? isClosed(data.details) : false });
                 });
 
                 rendered.sort((a, b) => (a.closed === b.closed) ? 0 : (a.closed ? 1 : -1));
@@ -722,7 +726,7 @@
                 if (!rows.length) return;
                 const items = rows.map(d => {
                     const f = d.fields || {};
-                    return {title: (f.title && f.title.stringValue) || 'Untitled', slug: (f.slug && f.slug.stringValue) || d.name.split('/').pop(), closed: isClosed((f.details && f.details.stringValue) || '')};
+                    return {title: (f.title && f.title.stringValue) || 'Untitled', slug: (f.slug && f.slug.stringValue) || d.name.split('/').pop(), closed: CLOSED_CATEGORIES[colId] ? isClosed((f.details && f.details.stringValue) || '') : false};
                 });
                 items.sort((a, b) => (a.closed === b.closed) ? 0 : (a.closed ? 1 : -1));
                 listEl.innerHTML = '';
