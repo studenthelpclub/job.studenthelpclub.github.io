@@ -671,6 +671,7 @@
                 listEl.innerHTML = '';
                 
                 if(snapshot.empty) { 
+                    if (listEl.dataset.filled === '1') return;
                     if (snapshot.metadata && snapshot.metadata.fromCache) {
                         listEl.innerHTML = `<li style="padding:20px; text-align:center; font-size:13px; color:#94a3b8;">Connecting...</li>`;
                         return;
