@@ -501,7 +501,7 @@
 
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-    import { getFirestore, collection, query, orderBy, limit, onSnapshot } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+    import { getFirestore, collection, query, orderBy, limit, onSnapshot, getDocs, startAfter } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
     const firebaseConfig = {
         apiKey: "AIzaSyAv_ExAgpnZnfFuc-OjDLppmavG2Z79pnw",
@@ -566,8 +566,71 @@
         else { note.textContent = ''; note.style.display = 'none'; }
     }
 
+    const PAGE_SIZE = 25;
+    let lastVisible = null;
+    let loadingMore = false;
+
+    function makeRow(doc, index) {
+        const data = doc.data();
+        const date = data.timestamp ? data.timestamp.toDate().toLocaleDateString('hi-IN', {day: '2-digit', month: 'short', year: 'numeric'}) : "Recent";
+        const finalSlug = data.slug || doc.id;
+        const li = document.createElement('li');
+        const newTag = index < 2 ? `<span class="new-badge">NEW</span>` : '';
+        li.innerHTML = `
+            <a href="post.html?col=${COLLECTION_NAME}&slug=${finalSlug}" aria-label="Apply for ${data.title}">
+                <span class="post-title">${data.title} ${newTag}</span>
+                <span class="date"><i class="far fa-calendar-alt" style="font-size:12px;" aria-hidden="true"></i> ${date}</span>
+            </a>
+        `;
+        li.style.transition = "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)";
+        li.addEventListener('mouseenter', () => {
+            li.style.borderLeft = `4px solid ${currentTheme.hoverEcho}`;
+            li.querySelector('a').style.color = currentTheme.hoverEcho;
+        });
+        li.addEventListener('mouseleave', () => {
+            li.style.borderLeft = '4px solid transparent';
+            li.querySelector('a').style.color = '#475569';
+        });
+        return li;
+    }
+
+    function ensureMoreButton() {
+        let btn = document.getElementById('load-more');
+        if (!btn) {
+            btn = document.createElement('button');
+            btn.id = 'load-more';
+            btn.type = 'button';
+            btn.textContent = 'Load older posts';
+            btn.style.cssText = 'display:block; margin:18px auto; padding:12px 26px; border:none; border-radius:8px; background:#2563eb; color:#fff; font-size:15px; font-weight:600; cursor:pointer;';
+            const list = document.getElementById('full-list');
+            list.parentNode.appendChild(btn);
+            btn.addEventListener('click', loadMore);
+        }
+        return btn;
+    }
+
+    async function loadMore() {
+        const btn = document.getElementById('load-more');
+        if (loadingMore || !lastVisible) return;
+        loadingMore = true;
+        btn.textContent = 'Loading...';
+        try {
+            const snap = await getDocs(query(collection(db, COLLECTION_NAME), orderBy("timestamp", "desc"), startAfter(lastVisible), limit(PAGE_SIZE)));
+            const list = document.getElementById('full-list');
+            const startIdx = list.children.length;
+            snap.docs.forEach((doc, i) => list.appendChild(makeRow(doc, startIdx + i)));
+            if (snap.docs.length) lastVisible = snap.docs[snap.docs.length - 1];
+            btn.textContent = 'Load older posts';
+            btn.style.display = snap.docs.length < PAGE_SIZE ? 'none' : 'block';
+        } catch (e) {
+            console.error('load more failed', e);
+            btn.textContent = 'Could not load more - tap to retry';
+        }
+        loadingMore = false;
+    }
+
     function loadAllPosts() {
-        const q = query(collection(db, COLLECTION_NAME), orderBy("timestamp", "desc"));
+        const q = query(collection(db, COLLECTION_NAME), orderBy("timestamp", "desc"), limit(PAGE_SIZE));
         const list = document.getElementById('full-list');
         onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
             if (snapshot.empty) {
@@ -581,40 +644,19 @@
                 return;
             }
             setListNote('');
+            list.innerHTML = '';
             snapshot.docs.forEach((doc, index) => {
-                const data = doc.data();
-                const date = data.timestamp ? data.timestamp.toDate().toLocaleDateString('hi-IN', {day: '2-digit', month: 'short', year: 'numeric'}) : "Recent";
-                const finalSlug = data.slug || doc.id;
-                
-                if (index === 0 && data.timestamp) {
-                    marqueeCandidates[COLLECTION_NAME] = { slug: finalSlug, title: data.title, cat: COLLECTION_NAME, time: data.timestamp.toMillis() };
+                if (index === 0 && doc.data().timestamp) {
+                    marqueeCandidates[COLLECTION_NAME] = { slug: doc.data().slug || doc.id, title: doc.data().title, cat: COLLECTION_NAME, time: doc.data().timestamp.toMillis() };
                     updateGlobalMarquee();
                 }
-                searchData.push({ slug: finalSlug, title: data.title, cat: COLLECTION_NAME });
-
-                const li = document.createElement('li');
-                const newTag = index < 2 ? `<span class="new-badge">NEW</span>` : '';
-
-                li.innerHTML = `
-                    <a href="post.html?col=${COLLECTION_NAME}&slug=${finalSlug}" aria-label="Apply for ${data.title}">
-                        <span class="post-title">${data.title} ${newTag}</span>
-                        <span class="date"><i class="far fa-calendar-alt" style="font-size:12px;" aria-hidden="true"></i> ${date}</span>
-                    </a>
-                `;
-                
-                li.style.transition = "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)";
-                
-                li.addEventListener('mouseenter', () => {
-                    li.style.borderLeft = `4px solid ${currentTheme.hoverEcho}`;
-                    li.querySelector('a').style.color = currentTheme.hoverEcho;
-                });
-                li.addEventListener('mouseleave', () => {
-                    li.style.borderLeft = '4px solid transparent';
-                    li.querySelector('a').style.color = '#475569';
-                });
-
-                list.appendChild(li);
+                searchData.push({ slug: doc.data().slug || doc.id, title: doc.data().title, cat: COLLECTION_NAME });
+                list.appendChild(makeRow(doc, index));
             });
+            lastVisible = snapshot.docs[snapshot.docs.length - 1];
+            const btn = ensureMoreButton();
+            btn.style.display = snapshot.docs.length < PAGE_SIZE ? 'none' : 'block';
+            btn.textContent = 'Load older posts';
         }, (error) => {
             console.error('job list error', error);
             setListNote("The live job list could not load on this connection. The recruitments open right now are listed below - tap refresh to try again.");
