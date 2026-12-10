@@ -569,6 +569,44 @@
     const PAGE_SIZE = 25;
     let lastVisible = null;
     let loadingMore = false;
+    let liveArrived = false;
+    const REST_URL = "https://firestore.googleapis.com/v1/projects/web-app-410cf/databases/(default)/documents:runQuery?key=AIzaSyAv_ExAgpnZnfFuc-OjDLppmavG2Z79pnw";
+
+    function restRow(title, slug, ts, index) {
+        const li = document.createElement('li');
+        const date = ts ? new Date(ts).toLocaleDateString('hi-IN', {day: '2-digit', month: 'short', year: 'numeric'}) : 'Recent';
+        const newTag = index < 2 ? '<span class="new-badge">NEW</span>' : '';
+        li.innerHTML = `<a href="post.html?col=${COLLECTION_NAME}&slug=${slug}" aria-label="Apply for ${title}"><span class="post-title">${title} ${newTag}</span><span class="date"><i class="far fa-calendar-alt" style="font-size:12px;" aria-hidden="true"></i> ${date}</span></a>`;
+        return li;
+    }
+
+    async function loadViaRest() {
+        if (liveArrived) return;
+        try {
+            const body = {structuredQuery: {from: [{collectionId: COLLECTION_NAME}], orderBy: [{field: {fieldPath: "timestamp"}, direction: "DESCENDING"}], limit: PAGE_SIZE}};
+            const res = await fetch(REST_URL, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+            if (!res.ok) throw new Error("rest " + res.status);
+            const rows = await res.json();
+            const items = rows.filter(r => r.document).map(r => r.document);
+            if (!items.length) return;
+            const list = document.getElementById('full-list');
+            list.innerHTML = '';
+            items.forEach((d, i) => {
+                const f = d.fields || {};
+                const title = (f.title && f.title.stringValue) || 'Untitled';
+                const slug = (f.slug && f.slug.stringValue) || d.name.split('/').pop();
+                const ts = f.timestamp && f.timestamp.timestampValue;
+                list.appendChild(restRow(title, slug, ts, i));
+            });
+            liveArrived = true;
+            setListNote('');
+            const tk = document.getElementById('top-ticker');
+            const t0 = items[0].fields && items[0].fields.title && items[0].fields.title.stringValue;
+            if (tk && t0) tk.textContent = t0;
+        } catch (e) {
+            console.error('rest fallback failed', e);
+        }
+    }
 
     function makeRow(doc, index) {
         const data = doc.data();
@@ -644,6 +682,7 @@
                 return;
             }
             setListNote('');
+            liveArrived = true;
             list.innerHTML = '';
             snapshot.docs.forEach((doc, index) => {
                 if (index === 0 && doc.data().timestamp) {
@@ -660,7 +699,9 @@
         }, (error) => {
             console.error('job list error', error);
             setListNote("The live job list could not load on this connection. The recruitments open right now are listed below - tap refresh to try again.");
+            setTimeout(loadViaRest, 300);
         });
+        setTimeout(() => { if (!liveArrived) loadViaRest(); }, 6000);
     }
     loadAllPosts();
 
