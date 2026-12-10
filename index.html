@@ -668,10 +668,9 @@
             onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
                 const listEl = document.getElementById(elementId);
                 if(!listEl) return;
-                listEl.innerHTML = '';
+                if (listEl.dataset.filled === '1') return;
                 
                 if(snapshot.empty) { 
-                    if (listEl.dataset.filled === '1') return;
                     if (snapshot.metadata && snapshot.metadata.fromCache) {
                         listEl.innerHTML = `<li style="padding:20px; text-align:center; font-size:13px; color:#94a3b8;">Connecting...</li>`;
                         return;
@@ -680,6 +679,7 @@
                     return; 
                 }
 
+                listEl.innerHTML = '';
                 const rendered = [];
                 snapshot.docs.forEach((doc, index) => {
                     const data = doc.data();
