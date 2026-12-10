@@ -572,12 +572,17 @@
     let liveArrived = false;
     const REST_URL = "https://firestore.googleapis.com/v1/projects/web-app-410cf/databases/(default)/documents:runQuery?key=AIzaSyAv_ExAgpnZnfFuc-OjDLppmavG2Z79pnw";
 
-    function restRow(title, slug, ts, index, closed) {
+    function restRow(title, slug, ts, index, state) {
+        const closed = state === 'closed';
+        const unknown = state === 'unknown';
         const li = document.createElement('li');
-        if (closed) { li.dataset.closed = '1'; li.style.opacity = '0.6'; }
+        li.dataset.closed = closed ? '1' : '0';
+        li.dataset.unknown = unknown ? '1' : '0';
+        if (closed) { li.style.opacity = '0.6'; }
         const date = ts ? new Date(ts).toLocaleDateString('hi-IN', {day: '2-digit', month: 'short', year: 'numeric'}) : 'Recent';
-        const newTag = (!closed && index < 2) ? '<span class="new-badge">NEW</span>' : closedTag(closed);
-        li.innerHTML = `<a href="post.html?col=${COLLECTION_NAME}&slug=${slug}" aria-label="Apply for ${title}"><span class="post-title">${title} ${newTag}</span><span class="date"><i class="far fa-calendar-alt" style="font-size:12px;" aria-hidden="true"></i> ${date}</span></a>`;
+        const newTag = (state === 'open' && index < 2) ? '<span class="new-badge">NEW</span>' : (closed ? closedTag(true) : unknownTag(unknown));
+        const label = state === 'open' ? `Apply for ${title}` : title;
+        li.innerHTML = `<a href="post.html?col=${COLLECTION_NAME}&slug=${slug}" aria-label="${label}"><span class="post-title">${title} ${newTag}</span><span class="date"><i class="far fa-calendar-alt" style="font-size:12px;" aria-hidden="true"></i> ${date}</span></a>`;
         return li;
     }
 
@@ -598,7 +603,7 @@
                 const slug = (f.slug && f.slug.stringValue) || d.name.split('/').pop();
                 const ts = f.timestamp && f.timestamp.timestampValue;
                 const det = (f.details && f.details.stringValue) || '';
-                list.appendChild(restRow(title, slug, ts, i, isClosed(det)));
+                list.appendChild(restRow(title, slug, ts, i, deadlineState(det)));
             });
             sortList();
             liveArrived = true;
@@ -629,34 +634,53 @@
         return null;
     }
 
-    function isClosed(details) {
+    // 'open' = a last date is stated and still ahead, 'closed' = stated and passed,
+    // 'unknown' = the post does not state a readable last date.
+    function deadlineState(details) {
         const ld = parseLastDate(details);
-        if (!ld) return false;
+        if (!ld) return 'unknown';
         const today = new Date();
         const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
-        return ld.getTime() < todayUtc;
+        return ld.getTime() < todayUtc ? 'closed' : 'open';
     }
 
     function closedTag(closed) {
         return closed ? '<span style="display:inline-block; margin-left:6px; padding:1px 7px; border-radius:10px; background:#e2e8f0; color:#475569; font-size:11px; font-weight:700; vertical-align:middle;">CLOSED</span>' : '';
     }
 
+    function unknownTag(unknown) {
+        return unknown ? '<span title="This post does not state an application deadline" style="display:inline-block; margin-left:6px; padding:1px 7px; border-radius:10px; background:#fef3c7; color:#92400e; font-size:11px; font-weight:700; vertical-align:middle;">LAST DATE N/A</span>' : '';
+    }
+
+    function rowRank(li) {
+        if (li.dataset.unknown === '1') return 1;
+        if (li.dataset.closed === '1') return 2;
+        return 0;
+    }
+
     function sortList() {
         const list = document.getElementById('full-list');
         if (!list) return;
-        [...list.children].filter(li => li.dataset.closed === '1').forEach(li => list.appendChild(li));
+        const rows = [...list.children].map((el, i) => ({el: el, i: i, r: rowRank(el)}));
+        rows.sort((a, b) => (a.r - b.r) || (a.i - b.i));
+        rows.forEach(x => list.appendChild(x.el));
     }
 
     function makeRow(doc, index) {
         const data = doc.data();
         const date = data.timestamp ? data.timestamp.toDate().toLocaleDateString('hi-IN', {day: '2-digit', month: 'short', year: 'numeric'}) : "Recent";
         const finalSlug = data.slug || doc.id;
-        const closed = isClosed(data.details);
+        const state = deadlineState(data.details);
+        const closed = state === 'closed';
+        const unknown = state === 'unknown';
         const li = document.createElement('li');
-        if (closed) { li.dataset.closed = '1'; li.style.opacity = '0.6'; }
-        const newTag = (!closed && index < 2) ? `<span class="new-badge">NEW</span>` : closedTag(closed);
+        li.dataset.closed = closed ? '1' : '0';
+        li.dataset.unknown = unknown ? '1' : '0';
+        if (closed) { li.style.opacity = '0.6'; }
+        const newTag = (state === 'open' && index < 2) ? `<span class="new-badge">NEW</span>` : (closed ? closedTag(true) : unknownTag(unknown));
+        const label = state === 'open' ? `Apply for ${data.title}` : data.title;
         li.innerHTML = `
-            <a href="post.html?col=${COLLECTION_NAME}&slug=${finalSlug}" aria-label="Apply for ${data.title}">
+            <a href="post.html?col=${COLLECTION_NAME}&slug=${finalSlug}" aria-label="${label}">
                 <span class="post-title">${data.title} ${newTag}</span>
                 <span class="date"><i class="far fa-calendar-alt" style="font-size:12px;" aria-hidden="true"></i> ${date}</span>
             </a>
