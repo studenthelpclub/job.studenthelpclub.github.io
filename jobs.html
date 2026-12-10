@@ -566,16 +566,17 @@
         else { note.textContent = ''; note.style.display = 'none'; }
     }
 
-    const PAGE_SIZE = 25;
+    const PAGE_SIZE = 40;
     let lastVisible = null;
     let loadingMore = false;
     let liveArrived = false;
     const REST_URL = "https://firestore.googleapis.com/v1/projects/web-app-410cf/databases/(default)/documents:runQuery?key=AIzaSyAv_ExAgpnZnfFuc-OjDLppmavG2Z79pnw";
 
-    function restRow(title, slug, ts, index) {
+    function restRow(title, slug, ts, index, closed) {
         const li = document.createElement('li');
+        if (closed) { li.dataset.closed = '1'; li.style.opacity = '0.6'; }
         const date = ts ? new Date(ts).toLocaleDateString('hi-IN', {day: '2-digit', month: 'short', year: 'numeric'}) : 'Recent';
-        const newTag = index < 2 ? '<span class="new-badge">NEW</span>' : '';
+        const newTag = (!closed && index < 2) ? '<span class="new-badge">NEW</span>' : closedTag(closed);
         li.innerHTML = `<a href="post.html?col=${COLLECTION_NAME}&slug=${slug}" aria-label="Apply for ${title}"><span class="post-title">${title} ${newTag}</span><span class="date"><i class="far fa-calendar-alt" style="font-size:12px;" aria-hidden="true"></i> ${date}</span></a>`;
         return li;
     }
@@ -596,8 +597,10 @@
                 const title = (f.title && f.title.stringValue) || 'Untitled';
                 const slug = (f.slug && f.slug.stringValue) || d.name.split('/').pop();
                 const ts = f.timestamp && f.timestamp.timestampValue;
-                list.appendChild(restRow(title, slug, ts, i));
+                const det = (f.details && f.details.stringValue) || '';
+                list.appendChild(restRow(title, slug, ts, i, isClosed(det)));
             });
+            sortList();
             liveArrived = true;
             setListNote('');
             const tk = document.getElementById('top-ticker');
@@ -608,12 +611,50 @@
         }
     }
 
+    const MONTHS = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+
+    function parseLastDate(details) {
+        if (!details) return null;
+        const pats = [/Online Apply Last Date\s*:\s*([0-9]{1,2}\s+[A-Za-z]+\s+[0-9]{4})/i, /Last Date\s*:\s*([0-9]{1,2}\s+[A-Za-z]+\s+[0-9]{4})/i];
+        for (const p of pats) {
+            const m = details.match(p);
+            if (!m) continue;
+            const parts = m[1].trim().replace(/\s+/g, ' ').split(' ');
+            if (parts.length !== 3) continue;
+            const mon = MONTHS[parts[1].slice(0, 3).toLowerCase()];
+            if (!mon) continue;
+            const d = new Date(Date.UTC(parseInt(parts[2], 10), mon - 1, parseInt(parts[0], 10)));
+            if (!isNaN(d.getTime())) return d;
+        }
+        return null;
+    }
+
+    function isClosed(details) {
+        const ld = parseLastDate(details);
+        if (!ld) return false;
+        const today = new Date();
+        const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+        return ld.getTime() < todayUtc;
+    }
+
+    function closedTag(closed) {
+        return closed ? '<span style="display:inline-block; margin-left:6px; padding:1px 7px; border-radius:10px; background:#e2e8f0; color:#475569; font-size:11px; font-weight:700; vertical-align:middle;">CLOSED</span>' : '';
+    }
+
+    function sortList() {
+        const list = document.getElementById('full-list');
+        if (!list) return;
+        [...list.children].filter(li => li.dataset.closed === '1').forEach(li => list.appendChild(li));
+    }
+
     function makeRow(doc, index) {
         const data = doc.data();
         const date = data.timestamp ? data.timestamp.toDate().toLocaleDateString('hi-IN', {day: '2-digit', month: 'short', year: 'numeric'}) : "Recent";
         const finalSlug = data.slug || doc.id;
+        const closed = isClosed(data.details);
         const li = document.createElement('li');
-        const newTag = index < 2 ? `<span class="new-badge">NEW</span>` : '';
+        if (closed) { li.dataset.closed = '1'; li.style.opacity = '0.6'; }
+        const newTag = (!closed && index < 2) ? `<span class="new-badge">NEW</span>` : closedTag(closed);
         li.innerHTML = `
             <a href="post.html?col=${COLLECTION_NAME}&slug=${finalSlug}" aria-label="Apply for ${data.title}">
                 <span class="post-title">${data.title} ${newTag}</span>
@@ -657,6 +698,7 @@
             const list = document.getElementById('full-list');
             const startIdx = list.children.length;
             snap.docs.forEach((doc, i) => list.appendChild(makeRow(doc, startIdx + i)));
+            sortList();
             if (snap.docs.length) lastVisible = snap.docs[snap.docs.length - 1];
             btn.textContent = 'Load older posts';
             btn.style.display = snap.docs.length < PAGE_SIZE ? 'none' : 'block';
@@ -693,6 +735,7 @@
                 searchData.push({ slug: doc.data().slug || doc.id, title: doc.data().title, cat: COLLECTION_NAME });
                 list.appendChild(makeRow(doc, index));
             });
+            sortList();
             lastVisible = snapshot.docs[snapshot.docs.length - 1];
             const btn = ensureMoreButton();
             btn.style.display = snapshot.docs.length < PAGE_SIZE ? 'none' : 'block';
