@@ -633,6 +633,35 @@
             }
         }
 
+        const MONTHS = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+
+        function parseLastDate(details) {
+            if (!details) return null;
+            const pats = [/Online Apply Last Date\s*:\s*([0-9]{1,2}\s+[A-Za-z]+\s+[0-9]{4})/i, /Last Date\s*:\s*([0-9]{1,2}\s+[A-Za-z]+\s+[0-9]{4})/i];
+            for (const p of pats) {
+                const m = details.match(p);
+                if (!m) continue;
+                const parts = m[1].trim().replace(/\s+/g, ' ').split(' ');
+                if (parts.length !== 3) continue;
+                const mon = MONTHS[parts[1].slice(0, 3).toLowerCase()];
+                if (!mon) continue;
+                const d = new Date(Date.UTC(parseInt(parts[2], 10), mon - 1, parseInt(parts[0], 10)));
+                if (!isNaN(d.getTime())) return d;
+            }
+            return null;
+        }
+
+        function isClosed(details) {
+            const ld = parseLastDate(details);
+            if (!ld) return false;
+            const today = new Date();
+            return ld.getTime() < Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+        }
+
+        function closedTag(closed) {
+            return closed ? '<span style="display:inline-block; margin-left:5px; padding:0 6px; border-radius:9px; background:#e2e8f0; color:#475569; font-size:10px; font-weight:700; vertical-align:middle;">CLOSED</span>' : '';
+        }
+
         function streamCategory(colId, elementId) {
             const q = query(collection(db, colId), orderBy("timestamp", "desc"), limit(12));
             onSnapshot(q, (snapshot) => {
@@ -645,6 +674,7 @@
                     return; 
                 }
 
+                const rendered = [];
                 snapshot.docs.forEach((doc, index) => {
                     const data = doc.data();
                     const finalSlug = data.slug || doc.id; // Naya code: Slug nahi to ID use karo
@@ -654,13 +684,16 @@
                         updateGlobalMarquee();
                     }
                     searchData.push({ slug: finalSlug, title: data.title, cat: colId });
+                    rendered.push({ title: data.title, slug: finalSlug, closed: isClosed(data.details) });
+                });
 
-                    if (index < 8) {
-                        const li = document.createElement('li');
-                        const newTag = index < 2 ? `<span class="new-badge">NEW</span>` : '';
-                        li.innerHTML = `<a href="post.html?col=${colId}&slug=${finalSlug}">${data.title} ${newTag}</a>`;
-                        listEl.appendChild(li);
-                    }
+                rendered.sort((a, b) => (a.closed === b.closed) ? 0 : (a.closed ? 1 : -1));
+                rendered.slice(0, 8).forEach((item, i) => {
+                    const li = document.createElement('li');
+                    if (item.closed) { li.style.opacity = '0.6'; }
+                    const tag = (!item.closed && i < 2) ? `<span class="new-badge">NEW</span>` : closedTag(item.closed);
+                    li.innerHTML = `<a href="post.html?col=${colId}&slug=${item.slug}">${item.title} ${tag}</a>`;
+                    listEl.appendChild(li);
                 });
             });
         }
