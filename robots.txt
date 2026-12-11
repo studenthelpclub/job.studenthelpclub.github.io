@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://jobs.studenthelpclub.in/sitemap.xml
+Sitemap: https://jobs.studenthelpclub.in/sitemap-main.xml
