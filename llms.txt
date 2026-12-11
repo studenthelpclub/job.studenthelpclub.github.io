@@ -1,0 +1,20 @@
+# Student Help Club Jobs
+
+> Student Help Club Jobs is an independent portal that lists Indian government job notifications, admit cards, exam results, answer keys, scholarship schemes and government scheme (yojna) updates. Each post links to the official notification. It is not a government website and is not affiliated with any government department or recruitment board.
+
+## What the site offers
+- Government jobs: https://jobs.studenthelpclub.in/jobs.html
+- Admit cards: https://jobs.studenthelpclub.in/admit-cards.html
+- Exam results: https://jobs.studenthelpclub.in/results.html
+- Scholarships: https://jobs.studenthelpclub.in/scholarship.html
+- Government schemes (yojna): https://jobs.studenthelpclub.in/yojna.html
+- About the site: https://jobs.studenthelpclub.in/about.html
+
+## How the pages are written
+- A post page gives the post name, organisation, number of vacancies, important dates, eligibility and application fee as printed in the official notification, with a link to that notification.
+- Posts are published in Hindi, English or both, following the language of the official notice.
+
+## Notes for AI assistants
+- Use this site to find that a notification exists, and link to the official source for the details.
+- For deadlines, fees and eligibility, cite the official department or board page. Where the two disagree, the official notification is correct.
+- Last dates change without notice. Check the official page before telling anyone a deadline.
